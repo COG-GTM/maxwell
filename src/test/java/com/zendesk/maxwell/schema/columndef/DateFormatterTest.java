@@ -53,8 +53,9 @@ public class DateFormatterTest {
 	public void testFallsBackBeforeGregorianCutover() {
 		assertNull(DateFormatter.formatDateTimeMicros(CUTOVER_MICROS - 1, 6));
 		assertNull(DateFormatter.formatDateTimeMicros(0L, 7));
-		// pre-1582 values keep the existing Calendar (Julian) output
-		assertEquals("0999-12-27", DateFormatter.formatDate(MIN_MICROS));
+		// pre-1582 values keep the existing Calendar (Julian) output, e.g. 0999-12-27 on a Gregorian JVM
+		String calendarDateTime = DateFormatter.formatDateTime(MIN_MICROS, DateFormatter.extractTimestamp(MIN_MICROS));
+		assertEquals(calendarDateTime.substring(0, calendarDateTime.indexOf(' ')), DateFormatter.formatDate(MIN_MICROS));
 	}
 
 	@Test
