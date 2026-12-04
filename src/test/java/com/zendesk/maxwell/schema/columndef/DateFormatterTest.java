@@ -3,13 +3,17 @@ package com.zendesk.maxwell.schema.columndef;
 import org.junit.Test;
 
 import java.sql.Timestamp;
+import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.Locale;
 import java.util.Random;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assume.assumeTrue;
 
 public class DateFormatterTest {
 	private static final long MIN_MICROS = -30610224000000000L; // 1000-01-01 00:00:00 UTC
@@ -30,6 +34,8 @@ public class DateFormatterTest {
 
 	@Test
 	public void testMicrosMatchCalendarFormatting() {
+		// the fast path is disabled on JVMs whose default calendar is not Gregorian
+		assumeTrue(Calendar.getInstance(TimeZone.getTimeZone("UTC")).getClass() == GregorianCalendar.class);
 		long[] edges = {
 			0L, -1L, 1L, 999999L, -999999L, -1000000L, 86399999999L, -86400000000L,
 			MAX_MICROS, 951782400000000L /* 2000-02-29 */, 4107542400000000L /* 2100-03-01 */,
@@ -54,6 +60,8 @@ public class DateFormatterTest {
 	@Test
 	public void testNonGregorianDefaultLocaleKeepsCalendarOutput() throws Exception {
 		Locale previous = Locale.getDefault();
+		Locale previousFormat = Locale.getDefault(Locale.Category.FORMAT);
+		Locale previousDisplay = Locale.getDefault(Locale.Category.DISPLAY);
 		Locale.setDefault(new Locale("th", "TH"));
 		AtomicReference<Throwable> failure = new AtomicReference<>();
 		try {
@@ -74,6 +82,8 @@ public class DateFormatterTest {
 			thread.join();
 		} finally {
 			Locale.setDefault(previous);
+			Locale.setDefault(Locale.Category.FORMAT, previousFormat);
+			Locale.setDefault(Locale.Category.DISPLAY, previousDisplay);
 		}
 		if ( failure.get() != null )
 			throw new AssertionError(failure.get());
