@@ -95,7 +95,8 @@ public class DateFormatter {
 		Calendar path must be used.
 	*/
 	private static boolean appendUTCDate(StringBuilder sb, long micros) {
-		if ( micros < GREGORIAN_CUTOVER_MICROS )
+		// non-Gregorian default locales (th_TH Buddhist, ja_JP_JP imperial) keep the Calendar path
+		if ( micros < GREGORIAN_CUTOVER_MICROS || calendarUTCThreadLocal.get().getClass() != GregorianCalendar.class )
 			return false;
 
 		long z = floorDiv(floorDiv(micros, 1000000L), 86400L) + 719468L;
