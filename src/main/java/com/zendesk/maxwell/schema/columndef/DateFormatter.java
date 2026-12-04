@@ -9,6 +9,9 @@ public class DateFormatter {
 	private static final ThreadLocal<Calendar> calendarThreadLocal = ThreadLocal.withInitial(() -> Calendar.getInstance());
 	private static final ThreadLocal<Calendar> calendarUTCThreadLocal = ThreadLocal.withInitial(() -> Calendar.getInstance(UTC_ZONE));
 	private static final ThreadLocal<StringBuilder> stringBuilderThreadLocal = ThreadLocal.withInitial(() -> new StringBuilder(32));
+	// GregorianCalendar switches to the Julian calendar before 1582-10-15 UTC; keep the Calendar path there.
+	private static final long GREGORIAN_CUTOVER_MICROS = -12219292800000L * 1000L;
+	private static final int[] POW10 = {1, 10, 100, 1000, 10000, 100000, 1000000};
 
 	public static Timestamp extractTimestamp(Object value) throws IllegalArgumentException {
 		if (value instanceof Long) {
@@ -86,8 +89,71 @@ public class DateFormatter {
 		return sb.toString();
 	}
 
+	/*
+		binlog DATE/DATETIME/TIMESTAMP values arrive as UTC epoch micros; format them with
+		integer civil-date math instead of a Calendar round trip. Returns false when the
+		Calendar path must be used.
+	*/
+	private static boolean appendUTCDate(StringBuilder sb, long micros) {
+		if ( micros < GREGORIAN_CUTOVER_MICROS )
+			return false;
+
+		long z = floorDiv(floorDiv(micros, 1000000L), 86400L) + 719468L;
+		long era = floorDiv(z, 146097L);
+		int doe = (int) (z - era * 146097L);
+		int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+		int doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+		int mp = (5 * doy + 2) / 153;
+		int day = doy - (153 * mp + 2) / 5 + 1;
+		int month = mp < 10 ? mp + 3 : mp - 9;
+		long year = yoe + era * 400 + (month <= 2 ? 1 : 0);
+
+		zeroPad(sb, (int) year, 4);
+		sb.append('-');
+		zeroPad(sb, month, 2);
+		sb.append('-');
+		zeroPad(sb, day, 2);
+		return true;
+	}
+
+	public static String formatDateTimeMicros(long micros, long fractionalDigits) {
+		if ( fractionalDigits < 0 || fractionalDigits > 6 )
+			return null;
+
+		StringBuilder sb = stringBuilderThreadLocal.get();
+		sb.setLength(0);
+		if ( !appendUTCDate(sb, micros) )
+			return null;
+
+		long secs = floorDiv(micros, 1000000L);
+		int secOfDay = (int) floorMod(secs, 86400L);
+		sb.append(' ');
+		zeroPad(sb, secOfDay / 3600, 2);
+		sb.append(':');
+		zeroPad(sb, secOfDay / 60 % 60, 2);
+		sb.append(':');
+		zeroPad(sb, secOfDay % 60, 2);
+
+		if ( fractionalDigits > 0 ) {
+			int width = (int) fractionalDigits;
+			int fractional = (int) floorMod(micros, 1000000L) / POW10[6 - width];
+			sb.append('.');
+			for ( int i = width - 1; i > 0 && fractional < POW10[i]; i-- )
+				sb.append('0');
+			sb.append(fractional);
+		}
+		return sb.toString();
+	}
+
 	public static String formatDate(Object value) {
 		Calendar cal;
+
+		if ( value instanceof Long ) {
+			StringBuilder sb = stringBuilderThreadLocal.get();
+			sb.setLength(0);
+			if ( appendUTCDate(sb, (Long) value) )
+				return sb.toString();
+		}
 
 		if ( value instanceof Long ) {
 			cal = calendarUTCThreadLocal.get();

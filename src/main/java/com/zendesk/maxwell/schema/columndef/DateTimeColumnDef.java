@@ -27,6 +27,10 @@ public class DateTimeColumnDef extends ColumnDefWithLength {
 				else
 					return appendFractionalSeconds("0000-00-00 00:00:00", 0, getColumnLength());
 			}
+
+			String formatted = DateFormatter.formatDateTimeMicros(v, getColumnLength());
+			if ( formatted != null )
+				return formatted;
 		}
 
 		try {
